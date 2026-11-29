@@ -1,9 +1,0 @@
-/build*/
-/CMakeFiles/
-/CMakeCache.txt
-/cmake_install.cmake
-/Makefile
-*.elf
-*.rpx
-*.wuhb
-*.map
