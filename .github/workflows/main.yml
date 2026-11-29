@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - master
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
+    paths:
+      - "CMakeLists.txt"
+      - "src/**"
+      - "assets/**"
+      - ".github/workflows/build-wiiu.yml"
   workflow_dispatch:
 
 permissions:
@@ -38,41 +40,56 @@ jobs:
           test -s assets/meta/icon.png
           test -s assets/meta/tv-splash.png
           test -s assets/meta/drc-splash.png
-          echo "Project files found at the repository root."
+          echo "Astralis source and asset files are present at the repository root."
 
-      - name: Verify Wii U toolchain and SDL2
+      - name: Load devkitPro Wii U environment and verify toolchain
         shell: bash
         run: |
           set -euo pipefail
+
+          # The compiler is not necessarily on PATH until this file is sourced.
+          source /opt/devkitpro/wiiuvars.sh
+
+          echo "DEVKITPRO=${DEVKITPRO}"
+          echo "DEVKITPPC=${DEVKITPPC}"
+          echo "PORTLIBS_PREFIX=${PORTLIBS_PREFIX}"
+
           test -x /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake
-          command -v powerpc-eabi-g++
-          test -d /opt/devkitpro/portlibs/wiiu/include/SDL2
-          echo "devkitPro Wii U compiler, CMake wrapper and SDL2 headers are present."
+          test -x "${DEVKITPPC}/bin/powerpc-eabi-g++"
+          test -s "${PORTLIBS_PREFIX}/include/SDL2/SDL.h"
+
+          echo "Wii U CMake wrapper, compiler and SDL2 headers verified."
 
       - name: Configure Wii U build
         shell: bash
         run: |
           set -euo pipefail
           source /opt/devkitpro/wiiuvars.sh
-          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake             -S .             -B build             -DCMAKE_BUILD_TYPE=Release
+
+          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake             -S .             -B build-wiiu             -DCMAKE_BUILD_TYPE=Release
 
       - name: Compile and package RPX/WUHB
         shell: bash
         run: |
           set -euo pipefail
           source /opt/devkitpro/wiiuvars.sh
-          cmake --build build --parallel 2
-          echo "Build outputs:"
-          find build -type f \( -name '*.rpx' -o -name '*.wuhb' \) -print
-          test -n "$(find build -type f \( -name '*.rpx' -o -name '*.wuhb' \) -print -quit)"
+
+          cmake --build build-wiiu --parallel 2
+
+          echo "Searching for generated Wii U packages..."
+          find build-wiiu -type f \( -name '*.rpx' -o -name '*.wuhb' \) -print
+
+          mkdir -p release
+          find build-wiiu -type f \( -name '*.rpx' -o -name '*.wuhb' \) -exec cp -v {} release/ \;
+
+          test -n "$(find release -maxdepth 1 -type f -name '*.rpx' -print -quit)"
+          test -n "$(find release -maxdepth 1 -type f -name '*.wuhb' -print -quit)"
 
       - name: Upload Wii U build
         uses: actions/upload-artifact@v4
         with:
           name: astralis-wiiu-build
-          path: |
-            build/**/*.wuhb
-            build/**/*.rpx
+          path: release/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
