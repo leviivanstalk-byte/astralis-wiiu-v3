@@ -9,7 +9,7 @@ on:
       - "CMakeLists.txt"
       - "src/**"
       - "assets/**"
-      - ".github/workflows/build-wiiu.yml"
+      - ".github/workflows/main.yml"
   workflow_dispatch:
 
 permissions:
@@ -40,39 +40,47 @@ jobs:
           test -s assets/meta/icon.png
           test -s assets/meta/tv-splash.png
           test -s assets/meta/drc-splash.png
-          echo "Astralis source and asset files are present at the repository root."
+          echo "Astralis source and asset files are present."
 
-      - name: Load devkitPro Wii U environment and verify toolchain
+      - name: Load toolchain without duplicate linker flags
         shell: bash
         run: |
           set -euo pipefail
-
-          # The compiler is not necessarily on PATH until this file is sourced.
           source /opt/devkitpro/wiiuvars.sh
 
-          echo "DEVKITPRO=${DEVKITPRO}"
-          echo "DEVKITPPC=${DEVKITPPC}"
-          echo "PORTLIBS_PREFIX=${PORTLIBS_PREFIX}"
+          # powerpc-eabi-cmake supplies the Wii U specs itself.
+          # wiiuvars.sh also exports them through LDFLAGS, which would
+          # pass wut.specs twice and break GCC's linker-spec processing.
+          unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS
 
-          test -x /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake
           test -x "${DEVKITPPC}/bin/powerpc-eabi-g++"
-          test -s "${PORTLIBS_PREFIX}/include/SDL2/SDL.h"
-
-          echo "Wii U CMake wrapper, compiler and SDL2 headers verified."
+          test -s "${DEVKITPRO}/portlibs/wiiu/include/SDL2/SDL.h"
+          test -x /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake
+          "${DEVKITPPC}/bin/powerpc-eabi-g++" --version
+          echo "Wii U compiler and SDL2 headers verified; duplicate environment flags removed."
 
       - name: Configure Wii U build
         shell: bash
         run: |
           set -euo pipefail
           source /opt/devkitpro/wiiuvars.sh
+          unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS
 
-          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake             -S .             -B build-wiiu             -DCMAKE_BUILD_TYPE=Release
+          # Remove only generated CMake output so stale failed-test settings
+          # cannot be reused. No source or asset files are touched.
+          rm -rf build-wiiu
+
+          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake \
+            -S . \
+            -B build-wiiu \
+            -DCMAKE_BUILD_TYPE=Release
 
       - name: Compile and package RPX/WUHB
         shell: bash
         run: |
           set -euo pipefail
           source /opt/devkitpro/wiiuvars.sh
+          unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS
 
           cmake --build build-wiiu --parallel 2
 
